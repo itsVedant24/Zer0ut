@@ -1,0 +1,258 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+enum Role {
+  ADMIN
+  WAREHOUSE_MANAGER
+  VIEWER
+}
+
+enum LedgerEventType {
+  STOCK_IN
+  SALE
+  TRANSFER_IN
+  TRANSFER_OUT
+  ADJUSTMENT
+  RETURN
+  DAMAGED
+}
+
+enum AlertType {
+  LOW_STOCK
+  EXPIRY_WARNING
+  DEAD_STOCK
+}
+
+enum AlertSeverity {
+  INFO
+  WARNING
+  CRITICAL
+}
+
+enum AlertStatus {
+  OPEN
+  ACKNOWLEDGED
+  RESOLVED
+}
+
+model Organization {
+  id        String   @id @default(cuid())
+  name      String
+  slug      String   @unique
+  createdAt DateTime @default(now()) @map("created_at")
+
+  memberships        OrganizationMembership[]
+  warehouses         Warehouse[]
+  suppliers          Supplier[]
+  products           Product[]
+  inventoryBatches   InventoryBatch[]
+  inventoryLedger    InventoryLedger[]
+  inventoryBalances  InventoryBalance[]
+  alerts             Alert[]
+  apiKeys            ApiKey[]
+
+  @@map("organizations")
+}
+
+model User {
+  id           String   @id @default(cuid())
+  email        String   @unique
+  name         String
+  passwordHash String   @map("password_hash")
+  createdAt    DateTime @default(now()) @map("created_at")
+
+  memberships   OrganizationMembership[]
+  ledgerEntries InventoryLedger[]
+
+  @@map("users")
+}
+
+model OrganizationMembership {
+  id             String   @id @default(cuid())
+  userId         String   @map("user_id")
+  organizationId String   @map("organization_id")
+  role           Role     @default(VIEWER)
+  createdAt      DateTime @default(now()) @map("created_at")
+
+  user         User         @relation(fields: [userId], references: [id], onDelete: Cascade)
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, organizationId])
+  @@index([organizationId])
+  @@map("organization_memberships")
+}
+
+model Warehouse {
+  id             String   @id @default(cuid())
+  organizationId String   @map("organization_id")
+  name           String
+  code           String
+  location       String   @default("")
+  isActive       Boolean  @default(true) @map("is_active")
+  createdAt      DateTime @default(now()) @map("created_at")
+
+  organization      Organization       @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  inventoryBatches  InventoryBatch[]
+  inventoryLedger   InventoryLedger[]
+  inventoryBalances InventoryBalance[]
+  alerts            Alert[]
+
+  @@unique([organizationId, code])
+  @@index([organizationId])
+  @@map("warehouses")
+}
+
+model Supplier {
+  id           String   @id @default(cuid())
+  organizationId String @map("organization_id")
+  name         String
+  contactName  String   @default("") @map("contact_name")
+  email        String   @default("")
+  phone        String   @default("")
+  leadTimeDays Int      @default(7) @map("lead_time_days")
+  moqDefault   Int      @default(10) @map("moq_default")
+  createdAt    DateTime @default(now()) @map("created_at")
+
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  products     Product[]
+
+  @@index([organizationId])
+  @@map("suppliers")
+}
+
+model Product {
+  id                     String   @id @default(cuid())
+  organizationId         String   @map("organization_id")
+  skuCode                String   @map("sku_code")
+  name                   String
+  category               String   @default("General")
+  unitCost               Decimal  @default(0) @map("unit_cost") @db.Decimal(12, 2)
+  sellingPrice           Decimal  @default(0) @map("selling_price") @db.Decimal(12, 2)
+  supplierId             String?  @map("supplier_id")
+  reorderPointStatic     Int      @default(10) @map("reorder_point_static")
+  deadStockDaysThreshold Int      @default(60) @map("dead_stock_days_threshold")
+  hasExpiry              Boolean  @default(false) @map("has_expiry")
+  isActive               Boolean  @default(true) @map("is_active")
+  createdAt              DateTime @default(now()) @map("created_at")
+
+  organization      Organization       @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  supplier          Supplier?          @relation(fields: [supplierId], references: [id], onDelete: SetNull)
+  inventoryBatches  InventoryBatch[]
+  inventoryLedger   InventoryLedger[]
+  inventoryBalances InventoryBalance[]
+  alerts            Alert[]
+
+  @@unique([organizationId, skuCode])
+  @@index([organizationId, category])
+  @@index([organizationId, isActive])
+  @@map("products")
+}
+
+model InventoryBatch {
+  id             String    @id @default(cuid())
+  organizationId String    @map("organization_id")
+  productId      String    @map("product_id")
+  warehouseId    String    @map("warehouse_id")
+  batchNumber    String    @map("batch_number")
+  expiryDate     DateTime? @map("expiry_date")
+  receivedAt     DateTime  @default(now()) @map("received_at")
+  remainingQty   Int       @default(0) @map("remaining_qty")
+
+  organization  Organization      @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  product       Product           @relation(fields: [productId], references: [id], onDelete: Cascade)
+  warehouse     Warehouse         @relation(fields: [warehouseId], references: [id], onDelete: Cascade)
+  ledgerEntries InventoryLedger[]
+
+  @@unique([organizationId, productId, warehouseId, batchNumber])
+  @@index([organizationId, productId, warehouseId])
+  @@index([organizationId, expiryDate])
+  @@map("inventory_batches")
+}
+
+model InventoryLedger {
+  id             String          @id @default(cuid())
+  organizationId String          @map("organization_id")
+  productId      String          @map("product_id")
+  warehouseId    String          @map("warehouse_id")
+  batchId        String?         @map("batch_id")
+  type           LedgerEventType
+  quantityDelta  Int             @map("quantity_delta")
+  referenceType  String          @default("MANUAL") @map("reference_type")
+  referenceId    String          @default("") @map("reference_id")
+  notes          String          @default("")
+  createdBy      String?         @map("created_by")
+  createdAt      DateTime        @default(now()) @map("created_at")
+
+  organization Organization    @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  product      Product         @relation(fields: [productId], references: [id], onDelete: Cascade)
+  warehouse    Warehouse       @relation(fields: [warehouseId], references: [id], onDelete: Cascade)
+  batch        InventoryBatch? @relation(fields: [batchId], references: [id], onDelete: SetNull)
+  user         User?           @relation(fields: [createdBy], references: [id], onDelete: SetNull)
+
+  @@index([organizationId, productId, warehouseId])
+  @@index([organizationId, createdAt])
+  @@index([organizationId, type])
+  @@map("inventory_ledger")
+}
+
+model InventoryBalance {
+  id            String   @id @default(cuid())
+  organizationId String  @map("organization_id")
+  productId     String   @map("product_id")
+  warehouseId   String   @map("warehouse_id")
+  onHandQty     Int      @default(0) @map("on_hand_qty")
+  reservedQty   Int      @default(0) @map("reserved_qty")
+  availableQty  Int      @default(0) @map("available_qty")
+  lastUpdatedAt DateTime @default(now()) @map("last_updated_at")
+
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  product      Product      @relation(fields: [productId], references: [id], onDelete: Cascade)
+  warehouse    Warehouse    @relation(fields: [warehouseId], references: [id], onDelete: Cascade)
+
+  @@unique([organizationId, productId, warehouseId])
+  @@index([organizationId, productId, warehouseId])
+  @@map("inventory_balances")
+}
+
+model Alert {
+  id             String        @id @default(cuid())
+  organizationId String        @map("organization_id")
+  productId      String        @map("product_id")
+  warehouseId    String?       @map("warehouse_id")
+  type           AlertType
+  severity       AlertSeverity @default(WARNING)
+  message        String
+  status         AlertStatus   @default(OPEN)
+  createdAt      DateTime      @default(now()) @map("created_at")
+  resolvedAt     DateTime?     @map("resolved_at")
+
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  product      Product      @relation(fields: [productId], references: [id], onDelete: Cascade)
+  warehouse    Warehouse?   @relation(fields: [warehouseId], references: [id], onDelete: Cascade)
+
+  @@index([organizationId, productId, warehouseId])
+  @@index([organizationId, createdAt])
+  @@index([organizationId, status])
+  @@map("alerts")
+}
+
+model ApiKey {
+  id             String    @id @default(cuid())
+  organizationId String    @map("organization_id")
+  name           String
+  keyHash        String    @unique @map("key_hash")
+  prefix         String
+  lastUsedAt     DateTime? @map("last_used_at")
+  createdAt      DateTime  @default(now()) @map("created_at")
+  revokedAt      DateTime? @map("revoked_at")
+
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+
+  @@index([organizationId])
+  @@map("api_keys")
+}

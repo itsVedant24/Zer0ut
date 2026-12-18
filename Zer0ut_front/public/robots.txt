@@ -1,0 +1,10 @@
+User-agent: *
+Allow: /
+Disallow: /dashboard
+Disallow: /inventory
+Disallow: /invoices
+Disallow: /warehouses
+Disallow: /ledger
+Disallow: /settings
+
+Sitemap: https://zer0ut.in/sitemap.xml
