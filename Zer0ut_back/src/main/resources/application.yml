@@ -1,5 +1,5 @@
 server:
-  port: ${SERVER_PORT:49152}
+  port: ${PORT:${SERVER_PORT:8080}}
   compression:
     enabled: true
     min-response-size: 1024
@@ -9,20 +9,21 @@ spring:
   application:
     name: zer0ut-backend
   datasource:
-    url: ${DATABASE_URL:jdbc:postgresql://127.0.0.1:5432/zer0ut}
-    username: ${DATABASE_USER:vedantchaudhari}
-    password: ${DATABASE_PASSWORD:}
+    url: ${SPRING_DATASOURCE_URL:${DATABASE_URL:jdbc:postgresql://127.0.0.1:5432/zer0ut}}
+    username: ${SPRING_DATASOURCE_USERNAME:${DATABASE_USER:vedantchaudhari}}
+    password: ${SPRING_DATASOURCE_PASSWORD:${DATABASE_PASSWORD:}}
     hikari:
       pool-name: zer0ut-hikari
-      maximum-pool-size: 20
-      minimum-idle: 5
-      connection-timeout: 10000
+      maximum-pool-size: ${DB_POOL_MAX_SIZE:10}
+      minimum-idle: ${DB_POOL_MIN_IDLE:2}
+      connection-timeout: 15000
       idle-timeout: 300000
-      max-lifetime: 900000
+      max-lifetime: 600000
+      keepalive-time: 120000
   jpa:
     open-in-view: false
     hibernate:
-      ddl-auto: validate
+      ddl-auto: ${JPA_DDL_AUTO:validate}
     properties:
       hibernate:
         jdbc:
@@ -30,9 +31,12 @@ spring:
         order_inserts: true
         order_updates: true
   flyway:
-    enabled: true
+    enabled: ${FLYWAY_ENABLED:true}
+    url: ${SPRING_FLYWAY_URL:${SPRING_DATASOURCE_URL:${DATABASE_URL:jdbc:postgresql://127.0.0.1:5432/zer0ut}}}
+    user: ${SPRING_FLYWAY_USER:${SPRING_DATASOURCE_USERNAME:${DATABASE_USER:vedantchaudhari}}}
+    password: ${SPRING_FLYWAY_PASSWORD:${SPRING_DATASOURCE_PASSWORD:${DATABASE_PASSWORD:}}}
     locations: classpath:db/migration
-    baseline-on-migrate: false
+    baseline-on-migrate: ${FLYWAY_BASELINE_ON_MIGRATE:false}
   jackson:
     default-property-inclusion: non_null
     serialization:
